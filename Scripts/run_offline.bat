@@ -1,39 +1,72 @@
 @echo off
-:: -------------------------------------------------
-::  Double‑clic : crée l'environnement, installe le wheel et lance le script
-:: -------------------------------------------------
-
-:: 1️⃣ Se placer dans le répertoire du script
 cd /d "%~dp0"
 
-:: 2️⃣ Créer l'environnement virtuel (si absent)
-if not exist ".venv" (
-    echo Création de l'environnement virtuel …
-    python -m venv .venv
+set "PYTHON=%~dp0python_portable\python.exe"
+set "GET_PIP=%~dp0python_portable\get-pip.py"
+
+:: -------------------------------------------------
+:: 1⃣  Vérifier que python.exe existe
+:: -------------------------------------------------
+if not exist "%PYTHON%" (
+    echo ERREUR : python.exe introuvable dans python_portable\
+    echo Verifiez que le dossier python_portable est bien present.
+    pause
+    exit /b 1
+)
+
+:: -------------------------------------------------
+:: 2⃣  Installer pip si absent
+:: -------------------------------------------------
+"%PYTHON%" -m pip --version >nul 2>&1
+if errorlevel 1 (
+    echo Pip absent - installation via get-pip.py ...
+    if not exist "%GET_PIP%" (
+        echo ERREUR : get-pip.py introuvable dans python_portable\
+        echo Copiez get-pip.py dans le dossier python_portable.
+        pause
+        exit /b 1
+    )
+    "%PYTHON%" "%GET_PIP%"
 ) else (
-    echo Environnement virtuel déjà présent.
+    echo Pip deja present.
 )
 
-:: 3️⃣ Activer l'environnement
-call .venv\Scripts\activate.bat
+:: -------------------------------------------------
+:: 3⃣  Activer l'import des packages (pth fix)
+:: -------------------------------------------------
+echo import site > "%~dp0python_portable\sitecustomize.py"
 
-:: 4️⃣ Installer le wheel local (aucun accès Internet)
-if exist "*.whl" (
-    echo Installation du package local …
-    pip install --no-index --find-links=. *.whl
+:: -------------------------------------------------
+:: 4⃣  Installer tous les wheels locaux
+:: -------------------------------------------------
+pushd "%~dp0"
+for %%F in (*.whl) do (
+    echo Installation : %%F
+    "%PYTHON%" -m pip install --no-index --find-links="%~dp0" "%%F"
+    set "WHEEL_FOUND=1"
+)
+popd
+
+if "%WHEEL_FOUND%"=="0" (
+    echo Aucun fichier .whl trouve - verifiez le dossier Scripts.
+)
+
+:: -------------------------------------------------
+:: 5⃣  Installer depuis requirements.txt
+:: -------------------------------------------------
+if exist "%~dp0requirements.txt" (
+    echo Installation depuis requirements.txt ...
+    "%PYTHON%" -m pip install --no-index --find-links="%~dp0" -r "%~dp0requirements.txt"
 ) else (
-    echo Aucun fichier *.whl trouvé – vérifiez le dossier.
+    echo requirements.txt absent - etape ignoree.
 )
 
-:: 5️⃣ (Optionnel) installer les dépendances listées dans requirements.txt
-if exist "requirements.txt" (
-    echo Installation depuis requirements.txt …
-    pip install --no-index --find-links=. -r requirements.txt
-)
-
-:: 6️⃣ Lancer le script principal
-echo Lancement du script …
-python S_polars.py
-
-:: 7️⃣ Garder la fenêtre ouverte
+:: -------------------------------------------------
+:: 6⃣  Lancer le script principal
+:: -------------------------------------------------
+echo.
+echo ==============================
+echo  Lancement de S_polars.py
+echo ==============================
+"%PYTHON%" "%~dp0S_polars.py"
 pause
